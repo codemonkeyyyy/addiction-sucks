@@ -1,0 +1,2339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#05050a" />
+  <title>DREAMFLIGHT</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      overscroll-behavior: none;
+      background: #05050a;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      color: #f0ecf8;
+      touch-action: none;
+      position: fixed;
+      inset: 0;
+    }
+
+    #gameCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: crosshair;
+    }
+
+    /* Minimal atmospheric HUD with safe-area padding */
+    .hud {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding:
+        max(14px, env(safe-area-inset-top))
+        max(16px, env(safe-area-inset-right))
+        max(14px, env(safe-area-inset-bottom))
+        max(16px, env(safe-area-inset-left));
+      z-index: 10;
+      transition: opacity 0.9s ease;
+    }
+
+    .hud.faded {
+      opacity: 0;
+    }
+
+    .hud-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+    }
+
+    .hud-side {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 140px;
+    }
+
+    .hud-side.right {
+      justify-content: flex-end;
+    }
+
+    .stat-pill {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      padding: 6px 11px;
+      border-radius: 999px;
+      background: rgba(10, 9, 20, 0.44);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+
+    .stat-label {
+      font-size: 11px;
+      letter-spacing: 0.11em;
+      text-transform: uppercase;
+      color: rgba(232, 228, 245, 0.62);
+      font-weight: 600;
+    }
+
+    .stat-val {
+      font-size: 15px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: #f7f3ff;
+    }
+
+    .meter-center {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+      flex: 1;
+      max-width: 340px;
+    }
+
+    .meter-track {
+      position: relative;
+      width: 100%;
+      height: 8px;
+      border-radius: 999px;
+      background: rgba(10, 10, 18, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      overflow: hidden;
+      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.4);
+    }
+
+    .meter-fill {
+      height: 100%;
+      width: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #ff7aa8, #ffd978, #7cf5ff);
+      box-shadow: 0 0 14px rgba(130, 238, 255, 0.65);
+      transition: width 0.06s linear;
+    }
+
+    .meter-meta {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      color: rgba(235, 232, 248, 0.72);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .meter-meta .tol-val {
+      color: rgba(255, 224, 150, 0.85);
+    }
+
+    .icon-btn {
+      pointer-events: auto;
+      background: rgba(12, 10, 24, 0.48);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      color: rgba(242, 238, 252, 0.88);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: border-color 0.18s ease, background 0.18s ease, color 0.18s ease;
+    }
+
+    .icon-btn:hover {
+      border-color: rgba(255, 255, 255, 0.45);
+      background: rgba(34, 28, 62, 0.62);
+      color: #ffffff;
+    }
+
+    .icon-btn.active {
+      border-color: rgba(138, 238, 255, 0.55);
+      color: #c8f6ff;
+    }
+
+    .hud-bottom {
+      display: flex;
+      justify-content: center;
+      align-items: flex-end;
+      position: relative;
+    }
+
+    .hint-bar {
+      font-size: 12px;
+      letter-spacing: 0.05em;
+      color: rgba(232, 228, 245, 0.72);
+      background: rgba(10, 9, 20, 0.42);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      padding: 6px 14px;
+      border-radius: 999px;
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      text-align: center;
+      transition: opacity 0.8s ease;
+      max-width: calc(100% - 108px);
+    }
+
+    .hint-bar strong {
+      color: #ffe396;
+      font-weight: 600;
+    }
+
+    /* Mobile Touch SURGE Button (shown on touch devices or after first touch) */
+    .surge-btn {
+      position: fixed;
+      right: max(18px, env(safe-area-inset-right));
+      bottom: max(22px, env(safe-area-inset-bottom));
+      width: 82px;
+      height: 82px;
+      border-radius: 50%;
+      pointer-events: auto;
+      z-index: 15;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 2px;
+      background: radial-gradient(circle at 35% 30%, rgba(145, 238, 255, 0.34), rgba(24, 18, 52, 0.72));
+      border: 1.5px solid rgba(158, 232, 255, 0.48);
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      color: #eefbff;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      touch-action: none;
+      transition: transform 0.1s ease, border-color 0.12s ease, box-shadow 0.12s ease, opacity 0.4s ease;
+    }
+
+    .surge-btn.visible {
+      display: flex;
+    }
+
+    .surge-btn.hidden-state {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .surge-btn.pressed {
+      transform: scale(0.92);
+      border-color: rgba(255, 224, 128, 0.92);
+      background: radial-gradient(circle at 40% 35%, rgba(255, 224, 118, 0.56), rgba(52, 34, 62, 0.8));
+      box-shadow: 0 0 28px rgba(255, 214, 102, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+      color: #fffbe4;
+    }
+
+    .surge-sub {
+      font-size: 9px;
+      letter-spacing: 0.08em;
+      font-weight: 600;
+      color: rgba(255, 232, 168, 0.82);
+    }
+
+    /* Title Overlay */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 20;
+      padding:
+        max(16px, env(safe-area-inset-top))
+        max(16px, env(safe-area-inset-right))
+        max(16px, env(safe-area-inset-bottom))
+        max(16px, env(safe-area-inset-left));
+      background: radial-gradient(circle at center, rgba(16, 12, 38, 0.18), rgba(4, 3, 12, 0.62));
+      transition: opacity 0.7s ease;
+    }
+
+    .overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .title-card {
+      text-align: center;
+      max-width: 420px;
+      width: 100%;
+      padding: 34px 28px 28px;
+      border-radius: 26px;
+      background: linear-gradient(160deg, rgba(20, 16, 48, 0.74), rgba(10, 8, 26, 0.84));
+      border: 1px solid rgba(180, 226, 255, 0.24);
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.65);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+    }
+
+    .title-eyebrow {
+      font-size: 12px;
+      letter-spacing: 0.28em;
+      text-transform: uppercase;
+      color: rgba(168, 232, 255, 0.82);
+      font-weight: 600;
+      margin-bottom: 10px;
+    }
+
+    .title-main {
+      font-size: clamp(30px, 8.5vw, 40px);
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      padding: 0 0.1em;
+      line-height: 1.08;
+      background: linear-gradient(180deg, #fffdf4 0%, #98eeff 52%, #f0b8ff 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      margin-bottom: 14px;
+    }
+
+    .title-sub {
+      font-size: 14px;
+      line-height: 1.58;
+      color: rgba(232, 228, 248, 0.78);
+      margin-bottom: 24px;
+    }
+
+    .begin-btn {
+      width: 100%;
+      padding: 14px 28px;
+      border: 1px solid rgba(255, 240, 200, 0.45);
+      border-radius: 999px;
+      background: linear-gradient(135deg, rgba(126, 232, 255, 0.88), rgba(255, 214, 112, 0.9));
+      color: #101028;
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: transform 0.16s ease, box-shadow 0.16s ease;
+      box-shadow: 0 10px 28px rgba(120, 205, 255, 0.28);
+    }
+
+    .begin-btn:hover,
+    .begin-btn:active {
+      transform: translateY(-1px);
+      box-shadow: 0 14px 36px rgba(255, 214, 112, 0.36);
+    }
+
+    .title-keys {
+      margin-top: 15px;
+      font-size: 12px;
+      color: rgba(214, 210, 235, 0.62);
+      line-height: 1.5;
+    }
+
+    /* Quiet Minimal Restart Screen (Crash & Burn End State) */
+    .quiet-overlay {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 30;
+      padding:
+        max(16px, env(safe-area-inset-top))
+        max(16px, env(safe-area-inset-right))
+        max(16px, env(safe-area-inset-bottom))
+        max(16px, env(safe-area-inset-left));
+      background: rgba(2, 2, 4, 0.72);
+      opacity: 1;
+      transition: opacity 1.8s ease;
+    }
+
+    .quiet-overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.32s ease;
+    }
+
+    .quiet-panel {
+      text-align: center;
+      width: 100%;
+      max-width: 340px;
+      padding: 34px 28px;
+      border-radius: 20px;
+      background: rgba(8, 8, 12, 0.74);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+    }
+
+    .quiet-stats {
+      display: flex;
+      justify-content: center;
+      gap: 34px;
+      margin-bottom: 28px;
+    }
+
+    .quiet-stat-label {
+      font-size: 12px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: rgba(205, 205, 212, 0.52);
+      margin-bottom: 6px;
+    }
+
+    .quiet-stat-val {
+      font-size: 28px;
+      font-weight: 300;
+      letter-spacing: 0.04em;
+      font-variant-numeric: tabular-nums;
+      color: rgba(235, 235, 238, 0.9);
+    }
+
+    .quiet-btn {
+      background: transparent;
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      color: rgba(236, 236, 240, 0.85);
+      border-radius: 999px;
+      padding: 11px 28px;
+      font-size: 12px;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+    }
+
+    .quiet-btn:hover,
+    .quiet-btn:active {
+      background: rgba(255, 255, 255, 0.08);
+      border-color: rgba(255, 255, 255, 0.5);
+      color: #ffffff;
+    }
+
+    /* Responsive Mobile Layout */
+    @media (max-width: 720px) {
+      .hud-top {
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      .meter-center {
+        order: -1;
+        flex: 0 0 100%;
+        max-width: none;
+      }
+
+      .hud-side {
+        min-width: 0;
+        gap: 6px;
+      }
+
+      .stat-pill {
+        padding: 4px 9px;
+        gap: 5px;
+      }
+
+      .stat-label {
+        font-size: 10px;
+      }
+
+      .stat-val {
+        font-size: 13px;
+      }
+
+      .icon-btn {
+        padding: 5px 10px;
+        font-size: 11px;
+      }
+
+      .hint-bar {
+        font-size: 11px;
+        padding: 5px 11px;
+        max-width: calc(100% - 94px);
+        align-self: flex-start;
+      }
+
+      .surge-btn {
+        width: 74px;
+        height: 74px;
+        font-size: 11px;
+      }
+
+      .title-card {
+        padding: 26px 22px 22px;
+      }
+
+      .title-sub {
+        font-size: 13px;
+        margin-bottom: 18px;
+      }
+    }
+
+    @media (pointer: coarse), (hover: none) {
+      #cursorBtn {
+        display: none;
+      }
+    }
+
+    @media (max-height: 480px) {
+      .title-card {
+        padding: 18px 22px;
+      }
+
+      .title-eyebrow {
+        margin-bottom: 6px;
+      }
+
+      .title-main {
+        margin-bottom: 8px;
+        font-size: 28px;
+      }
+
+      .title-sub {
+        font-size: 12px;
+        margin-bottom: 14px;
+      }
+
+      .title-keys {
+        margin-top: 10px;
+        font-size: 11px;
+      }
+
+      .surge-btn {
+        width: 68px;
+        height: 68px;
+        bottom: max(12px, env(safe-area-inset-bottom));
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- Minimal Flight HUD -->
+  <div class="hud faded" id="hud">
+    <div class="hud-top">
+      <div class="hud-side">
+        <div class="stat-pill">
+          <span class="stat-label">Orbs</span>
+          <span class="stat-val" id="orbsVal">0</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">Time</span>
+          <span class="stat-val" id="timeVal">0:00</span>
+        </div>
+      </div>
+
+      <div class="meter-center">
+        <div class="meter-track">
+          <div class="meter-fill" id="lightFill"></div>
+        </div>
+        <div class="meter-meta">
+          <span id="lightLabel">Light 100%</span>
+          <span class="tol-val" id="toleranceLabel">Yield 100%</span>
+        </div>
+      </div>
+
+      <div class="hud-side right">
+        <button class="icon-btn" id="cursorBtn" title="Toggle cursor-follow steering">Cursor: Off</button>
+        <button class="icon-btn active" id="audioBtn" title="Toggle sound">Sound: On</button>
+        <button class="icon-btn" id="restartBtn" title="Restart run">Restart</button>
+      </div>
+    </div>
+
+    <div class="hud-bottom">
+      <div class="hint-bar" id="hintBar">
+        <strong>WASD / Arrows</strong> Fly • <strong>Space / Click</strong> Surge (burns Light) • Chase the light until it fades
+      </div>
+    </div>
+  </div>
+
+  <!-- Mobile Thumb Surge Button -->
+  <button class="surge-btn hidden-state" id="surgeBtn" type="button" aria-label="Surge boost (burns Light)">
+    <span>Surge</span>
+    <span class="surge-sub">Light</span>
+  </button>
+
+  <!-- Title Overlay -->
+  <div class="overlay" id="titleOverlay">
+    <div class="title-card">
+      <div class="title-eyebrow">A Tragic Nocturne</div>
+      <div class="title-main">DREAMFLIGHT</div>
+      <div class="title-sub">
+        Fly while the sky still remembers your light.<br />
+        Every glowing orb brings back the rush—and leaves you a little dimmer, heavier, and harder to lift.
+      </div>
+      <button class="begin-btn" id="beginBtn">Begin</button>
+      <div class="title-keys" id="titleKeys">
+        WASD / Arrows to fly • Space / Shift / Click to surge<br />
+        There is no exit—only how long you can keep chasing
+      </div>
+    </div>
+  </div>
+
+  <!-- Quiet Minimal Restart Screen -->
+  <div class="quiet-overlay hidden" id="quietOverlay">
+    <div class="quiet-panel">
+      <div class="quiet-stats">
+        <div>
+          <div class="quiet-stat-label">Lasted</div>
+          <div class="quiet-stat-val" id="endTimeVal">0:00</div>
+        </div>
+        <div>
+          <div class="quiet-stat-label">Orbs Chased</div>
+          <div class="quiet-stat-val" id="endOrbsVal">0</div>
+        </div>
+      </div>
+      <button class="quiet-btn" id="quietRestartBtn">Begin Again</button>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d');
+
+      // Offscreen lighting mask canvas for real radial darkness spotlight
+      const lightCanvas = document.createElement('canvas');
+      const lctx = lightCanvas.getContext('2d');
+
+      // DOM refs
+      const hud = document.getElementById('hud');
+      const orbsVal = document.getElementById('orbsVal');
+      const timeVal = document.getElementById('timeVal');
+      const lightFill = document.getElementById('lightFill');
+      const lightLabel = document.getElementById('lightLabel');
+      const toleranceLabel = document.getElementById('toleranceLabel');
+      const hintBar = document.getElementById('hintBar');
+      const titleKeys = document.getElementById('titleKeys');
+      const cursorBtn = document.getElementById('cursorBtn');
+      const audioBtn = document.getElementById('audioBtn');
+      const restartBtn = document.getElementById('restartBtn');
+      const surgeBtn = document.getElementById('surgeBtn');
+      const titleOverlay = document.getElementById('titleOverlay');
+      const beginBtn = document.getElementById('beginBtn');
+      const quietOverlay = document.getElementById('quietOverlay');
+      const endTimeVal = document.getElementById('endTimeVal');
+      const endOrbsVal = document.getElementById('endOrbsVal');
+      const quietRestartBtn = document.getElementById('quietRestartBtn');
+
+      // Viewport & World Constants
+      let W = window.innerWidth;
+      let H = window.innerHeight;
+      let dpr = Math.min(window.devicePixelRatio || 1, 2);
+      let viewScale = 1; // Responsive zoom factor so portrait/mobile keeps wide sightlines
+
+      const WORLD_W = 5400;
+      const SKY_TOP = -520;
+      const GROUND_Y = 390; // dark floor where the Pierrot crashes & trudges
+
+      // Costume light node thresholds (7 glowing nodes that flicker & extinguish one by one!)
+      const NODE_THRESHOLDS = [7, 18, 30, 44, 58, 72, 86];
+
+      // Touch detection
+      let isTouchUI = window.matchMedia('(pointer: coarse)').matches || ('ontouchstart' in window && navigator.maxTouchPoints > 0);
+
+      function updateControlHints() {
+        if (isTouchUI) {
+          hintBar.innerHTML = '<strong>Drag</strong> anywhere to fly • Hold <strong>Surge</strong> (burns Light)';
+          titleKeys.innerHTML = 'Drag thumb anywhere to steer • Hold Surge to boost<br />There is no exit—only how long you can keep chasing';
+          surgeBtn.classList.add('visible');
+        } else {
+          hintBar.innerHTML = '<strong>WASD / Arrows</strong> Fly • <strong>Space / Click</strong> Surge (burns Light) • Chase the light until it fades';
+          titleKeys.innerHTML = 'WASD / Arrows to fly • Space / Shift / Click to surge<br />There is no exit—only how long you can keep chasing';
+        }
+      }
+
+      // Helpers
+      function clamp(v, lo, hi) {
+        return v < lo ? lo : v > hi ? hi : v;
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function wrapX(x) {
+        let r = x % WORLD_W;
+        if (r < 0) r += WORLD_W;
+        return r;
+      }
+
+      function shortestDX(fromX, toX) {
+        let d = toX - fromX;
+        while (d > WORLD_W / 2) d -= WORLD_W;
+        while (d < -WORLD_W / 2) d += WORLD_W;
+        return d;
+      }
+
+      function mixRGB(a, b, t) {
+        const k = clamp(t, 0, 1);
+        const r = Math.round(lerp(a[0], b[0], k));
+        const g = Math.round(lerp(a[1], b[1], k));
+        const bl = Math.round(lerp(a[2], b[2], k));
+        return `rgb(${r}, ${g}, ${bl})`;
+      }
+
+      function mixRGBA(a, b, t, alpha) {
+        const k = clamp(t, 0, 1);
+        const r = Math.round(lerp(a[0], b[0], k));
+        const g = Math.round(lerp(a[1], b[1], k));
+        const bl = Math.round(lerp(a[2], b[2], k));
+        return `rgba(${r}, ${g}, ${bl}, ${alpha})`;
+      }
+
+      function formatTime(sec) {
+        const total = Math.max(0, Math.floor(sec));
+        const m = Math.floor(total / 60);
+        const s = total % 60;
+        return `${m}:${s.toString().padStart(2, '0')}`;
+      }
+
+      // Compute Tolerance parameters from hits collected this run
+      function getHitRestore(hitIndex) {
+        return Math.max(1.8, 34 * Math.pow(0.892, hitIndex));
+      }
+
+      function getBaseDrainRate(hitCount) {
+        return 2.8 + hitCount * 0.62 + Math.pow(hitCount, 1.38) * 0.095;
+      }
+
+      function getToleranceYieldPct(hitCount) {
+        return clamp((getHitRestore(hitCount) / 34) * 100, 5, 100);
+      }
+
+      // Procedural Web Audio (fades from crystalline dreamscape to hollow muffled silence)
+      const AudioSys = {
+        ctx: null,
+        enabled: true,
+        droneTimer: null,
+        beatTimer: null,
+        step: 0,
+
+        unlock() {
+          if (!this.ctx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (!AC) return;
+            this.ctx = new AC();
+          }
+          if (this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+          this.startLoops();
+        },
+
+        toggle() {
+          this.enabled = !this.enabled;
+          if (!this.enabled) {
+            this.stopLoops();
+          } else {
+            this.unlock();
+          }
+          return this.enabled;
+        },
+
+        tone(freq, dur, type = 'sine', vol = 0.07, delay = 0, slideTo = null) {
+          if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
+          const now = this.ctx.currentTime + delay;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(Math.max(30, freq), now);
+          if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(30, slideTo), now + dur);
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.linearRampToValueAtTime(vol, now + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + dur + 0.03);
+        },
+
+        playOrbHit(hitCount, restoredAmt) {
+          const tol = clamp(hitCount / 20, 0, 1);
+          const detune = 1 - tol * 0.14;
+          const sparkleVol = lerp(0.085, 0.035, tol);
+          this.tone(523.25 * detune, 0.36 - tol * 0.14, 'triangle', sparkleVol, 0, 783.99 * detune);
+          this.tone(783.99 * detune, 0.42 - tol * 0.18, 'sine', sparkleVol * 0.85, 0.035, 1046.5 * detune);
+          this.tone(110 - tol * 34, 0.52 + tol * 0.45, 'sine', 0.025 + tol * 0.055, 0.12, 54);
+          if (restoredAmt < 10) {
+            this.tone(196 * detune, 0.48, 'triangle', 0.03, 0.16, 146);
+          }
+        },
+
+        playRing() {
+          const lit = clamp(light / 100, 0.15, 1);
+          const f = 440 * lerp(0.84, 1.0, lit);
+          this.tone(f, 0.32, 'sine', 0.04 * lit);
+          this.tone(f * 1.5, 0.38, 'triangle', 0.03 * lit, 0.03);
+        },
+
+        playNodeOut() {
+          this.tone(240, 0.22, 'triangle', 0.025, 0, 95);
+        },
+
+        playSurge() {
+          const lit = clamp(light / 100, 0.2, 1);
+          this.tone(220 * lit, 0.18, 'triangle', 0.03, 0, 480 * lit);
+        },
+
+        playCrashThud() {
+          this.tone(92, 0.55, 'sine', 0.14, 0, 34);
+          this.tone(64, 0.42, 'triangle', 0.08, 0.02, 28);
+        },
+
+        playFootstep() {
+          this.tone(72 + Math.random() * 14, 0.14, 'sine', 0.035, 0, 42);
+        },
+
+        startLoops() {
+          if (!this.enabled) return;
+          if (!this.droneTimer) {
+            const chords = [
+              [130.81, 196.00, 246.94, 329.63],
+              [110.00, 164.81, 196.00, 261.63],
+              [146.83, 220.00, 261.63, 349.23],
+              [123.47, 185.00, 246.94, 293.66]
+            ];
+            this.droneTimer = setInterval(() => {
+              if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
+              if (state === 'crashed' || state === 'falling') return;
+              const lit = state === 'title' ? 1 : clamp(light / 100, 0, 1);
+              const detune = lerp(0.84, 1.0, lit) + (lit < 0.4 ? Math.sin(timeElapsed * 4) * 0.015 * (1 - lit) : 0);
+              const ch = chords[Math.floor(this.step / 4) % chords.length];
+              if (this.step % 4 === 0) {
+                this.tone(ch[0] * detune, 1.9, 'sine', 0.026 * lerp(0.45, 1, lit));
+              }
+              if (lit > 0.18) {
+                const n = ch[this.step % 4];
+                this.tone(n * 2 * detune, 0.85, 'sine', 0.02 * lit, 0.02);
+              }
+              this.step++;
+            }, 520);
+          }
+
+          if (!this.beatTimer) {
+            this.beatTimer = setInterval(() => {
+              if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
+              if (state !== 'playing' || light > 34) return;
+              const intensity = clamp((34 - light) / 34, 0, 1);
+              this.tone(58, 0.16, 'sine', 0.03 + intensity * 0.055, 0, 40);
+              this.tone(52, 0.18, 'sine', 0.02 + intensity * 0.038, 0.18, 36);
+            }, 900);
+          }
+        },
+
+        stopLoops() {
+          if (this.droneTimer) { clearInterval(this.droneTimer); this.droneTimer = null; }
+          if (this.beatTimer) { clearInterval(this.beatTimer); this.beatTimer = null; }
+        }
+      };
+
+      // Game State: 'title' | 'playing' | 'falling' | 'crashed'
+      let state = 'title';
+      let mouseFollow = false;
+
+      let timeElapsed = 0;
+      let runTime = 0;
+      let light = 100;
+      let hits = 0;
+      let rushTimer = 0;
+      let crashTimer = 0;
+      let stepSoundTimer = 0;
+      let quietShown = false;
+      let prevNodesLit = NODE_THRESHOLDS.length;
+
+      let shakeMag = 0;
+      let flashAlpha = 0;
+      let flashColor = '#fff0b8';
+      let hintTimer = 0;
+
+      // Player (Stylized Pierrot / Tragic Jester)
+      const player = {
+        x: 360,
+        y: -40,
+        vx: 260,
+        vy: -10,
+        angle: 0,
+        facing: 1,
+        bank: 0,
+        surging: false,
+        walkPhase: 0,
+        spinPhase: 0,
+        ribbonL: [],
+        ribbonR: [],
+        scarf: [],
+        trail: []
+      };
+
+      const cam = { x: 460, y: -40, zoom: 1 };
+
+      // Desktop Inputs
+      const keys = new Set();
+      let mouseDown = false;
+      let mouseActive = false;
+      let mouseX = 0;
+      let mouseY = 0;
+
+      // Touch Inputs (Floating Virtual Thumbstick + Dedicated Surge Button)
+      const JOY_MAX_R = 58;
+      const JOY_DEADZONE = 7;
+      let steerTouchId = null;
+      let joyOriginX = 0;
+      let joyOriginY = 0;
+      let joyCurX = 0;
+      let joyCurY = 0;
+      let joyVecX = 0;
+      let joyVecY = 0;
+
+      const surgeTouchIds = new Set();
+      let touchSurge = false;
+
+      function clearTouchInputs() {
+        steerTouchId = null;
+        joyVecX = 0;
+        joyVecY = 0;
+        surgeTouchIds.clear();
+        touchSurge = false;
+        surgeBtn.classList.remove('pressed');
+      }
+
+      // Entities
+      let orbs = [];
+      let rings = [];
+      let particles = [];
+      let popups = [];
+      let bgStars = [];
+      let bgArches = [];
+
+      function spawnOrbAt(x, baseY, isInitial = false) {
+        const tol = clamp(hits / 22, 0, 1);
+        const yRange = lerp(155, 295, tol);
+        const y = isInitial
+          ? baseY
+          : clamp(Math.sin(x * 0.0024 + hits * 0.6) * yRange - 15 + (Math.random() - 0.5) * 140, SKY_TOP + 130, GROUND_Y - 110);
+        const radius = lerp(16, 11.5, tol);
+        orbs.push({
+          x: wrapX(x),
+          y,
+          baseY: y,
+          r: radius,
+          collected: false,
+          phase: Math.random() * Math.PI * 2,
+          life: 1
+        });
+      }
+
+      function initWorld() {
+        bgStars = [];
+        for (let i = 0; i < 190; i++) {
+          bgStars.push({
+            x: Math.random() * 2200,
+            y: Math.random() * 980 - 320,
+            r: Math.random() * 1.9 + 0.5,
+            twinkle: Math.random() * Math.PI * 2,
+            speed: 0.4 + Math.random() * 1.8,
+            parallax: 0.05 + Math.random() * 0.14
+          });
+        }
+
+        bgArches = [];
+        for (let i = 0; i < 15; i++) {
+          bgArches.push({
+            x: (i / 15) * WORLD_W + (Math.random() - 0.5) * 140,
+            y: 120 + (Math.random() - 0.5) * 210,
+            scale: 0.7 + Math.random() * 0.9,
+            kind: i % 3
+          });
+        }
+
+        rings = [];
+        const ringCount = 12;
+        for (let i = 0; i < ringCount; i++) {
+          const rx = (i + 0.5) * (WORLD_W / ringCount);
+          const ry = Math.sin(i * 1.05) * 155 - 25;
+          rings.push({
+            x: wrapX(rx),
+            y: ry,
+            baseRx: 28,
+            baseRy: 74,
+            tilt: Math.cos(i * 1.05) * 0.25,
+            cooldown: 0,
+            flash: 0
+          });
+        }
+
+        resetOrbs();
+      }
+
+      function resetOrbs() {
+        orbs = [];
+        for (let i = 0; i < 10; i++) {
+          const x = 680 + i * 310;
+          const y = Math.sin(i * 0.95) * 125 - 35;
+          spawnOrbAt(x, y, true);
+        }
+      }
+
+      function maintainDynamicOrbs() {
+        const tol = clamp(hits / 20, 0, 1);
+        const minActive = hits < 6 ? 10 : hits < 14 ? 8 : 6;
+        const activeCount = orbs.filter(o => !o.collected).length;
+
+        if (activeCount < minActive) {
+          const spacing = lerp(310, 740, tol) + Math.random() * lerp(90, 220, tol);
+          const base = player.x + (player.facing >= 0 ? 1 : -1) * Math.max(420, spacing);
+          const newY = clamp(
+            -20 + (Math.random() < 0.5 ? -1 : 1) * lerp(90, 240, tol) + (Math.random() - 0.5) * 120,
+            SKY_TOP + 125,
+            GROUND_Y - 95
+          );
+          spawnOrbAt(base, newY, true);
+        }
+      }
+
+      function initChains(x, y) {
+        player.ribbonL = [];
+        player.ribbonR = [];
+        player.scarf = [];
+        for (let i = 0; i < 18; i++) {
+          player.ribbonL.push({ x: x - i * 7, y: y - 4 });
+          player.ribbonR.push({ x: x - i * 7, y: y + 4 });
+        }
+        for (let i = 0; i < 20; i++) {
+          player.scarf.push({ x: x - i * 8, y });
+        }
+      }
+
+      function resetPlayer() {
+        player.x = 360;
+        player.y = -40;
+        player.vx = 280;
+        player.vy = -12;
+        player.angle = 0;
+        player.facing = 1;
+        player.bank = 0;
+        player.surging = false;
+        player.walkPhase = 0;
+        player.spinPhase = 0;
+        player.trail = [];
+        initChains(player.x, player.y);
+        cam.x = player.x + 120;
+        cam.y = player.y - 10;
+        cam.zoom = viewScale;
+      }
+
+      function startRun() {
+        AudioSys.unlock();
+        clearTouchInputs();
+        state = 'playing';
+        runTime = 0;
+        light = 100;
+        hits = 0;
+        rushTimer = 0;
+        crashTimer = 0;
+        stepSoundTimer = 0;
+        quietShown = false;
+        prevNodesLit = NODE_THRESHOLDS.length;
+        shakeMag = 0;
+        flashAlpha = 0;
+        hintTimer = 7.5;
+        particles = [];
+        popups = [];
+        resetOrbs();
+        resetPlayer();
+
+        titleOverlay.classList.add('hidden');
+        quietOverlay.classList.add('hidden');
+        hud.classList.remove('faded');
+        surgeBtn.classList.remove('hidden-state');
+        hintBar.style.opacity = '1';
+        updateHUD();
+      }
+
+      function enterFalling() {
+        state = 'falling';
+        light = 0;
+        player.surging = false;
+        clearTouchInputs();
+        player.vx *= 0.45;
+        player.vy = Math.max(player.vy, 60);
+        hud.classList.add('faded');
+        surgeBtn.classList.add('hidden-state');
+        popups = [];
+        AudioSys.playNodeOut();
+      }
+
+      function enterCrashed() {
+        state = 'crashed';
+        player.y = GROUND_Y;
+        player.vx = 0;
+        player.vy = 0;
+        player.angle = 0;
+        crashTimer = 0;
+        stepSoundTimer = 0;
+        shakeMag = 10;
+        AudioSys.playCrashThud();
+        spawnBurst(player.x, GROUND_Y - 4, '#9a9aa6', 14, 130, 3.2, 0.7);
+      }
+
+      function showQuietEnd() {
+        if (quietShown) return;
+        quietShown = true;
+        clearTouchInputs();
+        endTimeVal.textContent = formatTime(runTime);
+        endOrbsVal.textContent = String(hits);
+        quietOverlay.classList.remove('hidden');
+      }
+
+      function spawnBurst(x, y, color, count = 14, speed = 220, size = 4, life = 0.7) {
+        for (let i = 0; i < count; i++) {
+          const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.45;
+          const spd = speed * (0.45 + Math.random() * 0.75);
+          particles.push({
+            x, y,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd,
+            life: life * (0.65 + Math.random() * 0.5),
+            maxLife: life * 1.15,
+            color,
+            size: size * (0.6 + Math.random() * 0.8),
+            kind: Math.random() < 0.4 ? 'star' : 'orb'
+          });
+        }
+      }
+
+      function addPopup(x, y, text, color = '#ffe58f', scale = 1) {
+        popups.push({ x, y, vy: -58, text, color, scale, life: 1.1, maxLife: 1.1 });
+      }
+
+      // Responsive Resize & Mobile Sightline Scaling
+      function resize() {
+        const vv = window.visualViewport;
+        W = Math.max(1, Math.round(vv ? vv.width : window.innerWidth));
+        H = Math.max(1, Math.round(vv ? vv.height : window.innerHeight));
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        // Keep wide forward sightlines on narrow portrait/landscape phones
+        viewScale = clamp(Math.min(W / 960, H / 560), 0.56, 1.04);
+
+        canvas.width = Math.floor(W * dpr);
+        canvas.height = Math.floor(H * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        lightCanvas.width = W;
+        lightCanvas.height = H;
+      }
+      window.addEventListener('resize', resize);
+      window.addEventListener('orientationchange', () => setTimeout(resize, 120));
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', resize);
+      }
+      resize();
+      updateControlHints();
+
+      // Prevent unwanted pinch-zoom / scroll gestures on iOS Safari
+      document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
+      document.addEventListener('touchmove', (e) => {
+        if (e.target === canvas || e.target === surgeBtn) e.preventDefault();
+      }, { passive: false });
+
+      // Desktop Keyboard Listeners
+      window.addEventListener('keydown', (e) => {
+        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', ' '].includes(e.key)) {
+          e.preventDefault();
+        }
+        keys.add(e.code);
+        if (state === 'playing') AudioSys.unlock();
+        if (e.code === 'KeyR' && state === 'playing') startRun();
+        if (e.code === 'Enter' && (state === 'title' || quietShown)) startRun();
+      });
+      window.addEventListener('keyup', (e) => keys.delete(e.code));
+
+      // Unified Pointer Handling: Touch -> Virtual Floating Thumbstick, Mouse -> Desktop Click/Drag
+      canvas.addEventListener('pointerdown', (e) => {
+        AudioSys.unlock();
+        if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+          if (!isTouchUI) {
+            isTouchUI = true;
+            updateControlHints();
+          }
+          if (state === 'playing' || state === 'crashed') {
+            if (steerTouchId === null) {
+              steerTouchId = e.pointerId;
+              joyOriginX = e.clientX;
+              joyOriginY = e.clientY;
+              joyCurX = e.clientX;
+              joyCurY = e.clientY;
+              joyVecX = 0;
+              joyVecY = 0;
+              try { canvas.setPointerCapture(e.pointerId); } catch {}
+            }
+          }
+        } else {
+          mouseDown = true;
+          mouseActive = true;
+          mouseX = e.clientX;
+          mouseY = e.clientY;
+        }
+      });
+
+      window.addEventListener('pointermove', (e) => {
+        if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+          if (e.pointerId === steerTouchId) {
+            joyCurX = e.clientX;
+            joyCurY = e.clientY;
+            const dx = joyCurX - joyOriginX;
+            const dy = joyCurY - joyOriginY;
+            const dist = Math.hypot(dx, dy);
+            if (dist <= JOY_DEADZONE) {
+              joyVecX = 0;
+              joyVecY = 0;
+            } else {
+              const clamped = Math.min(dist, JOY_MAX_R);
+              const mag = (clamped - JOY_DEADZONE) / (JOY_MAX_R - JOY_DEADZONE);
+              joyVecX = (dx / dist) * mag;
+              joyVecY = (dy / dist) * mag;
+              // Gently float origin forward if thumb drags far past max radius
+              if (dist > JOY_MAX_R) {
+                joyOriginX = joyCurX - (dx / dist) * JOY_MAX_R;
+                joyOriginY = joyCurY - (dy / dist) * JOY_MAX_R;
+              }
+            }
+          }
+        } else {
+          mouseX = e.clientX;
+          mouseY = e.clientY;
+          mouseActive = true;
+        }
+      });
+
+      function endPointer(e) {
+        if (e.pointerId === steerTouchId) {
+          steerTouchId = null;
+          joyVecX = 0;
+          joyVecY = 0;
+        }
+        if (e.pointerType === 'mouse') {
+          mouseDown = false;
+        }
+      }
+      window.addEventListener('pointerup', endPointer);
+      window.addEventListener('pointercancel', endPointer);
+
+      // Dedicated Mobile SURGE Thumb Button (supports independent multi-touch!)
+      surgeBtn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        AudioSys.unlock();
+        if (!isTouchUI) {
+          isTouchUI = true;
+          updateControlHints();
+        }
+        surgeTouchIds.add(e.pointerId);
+        touchSurge = true;
+        surgeBtn.classList.add('pressed');
+        try { surgeBtn.setPointerCapture(e.pointerId); } catch {}
+      });
+
+      function releaseSurgeTouch(e) {
+        surgeTouchIds.delete(e.pointerId);
+        if (surgeTouchIds.size === 0) {
+          touchSurge = false;
+          surgeBtn.classList.remove('pressed');
+        }
+      }
+      surgeBtn.addEventListener('pointerup', releaseSurgeTouch);
+      surgeBtn.addEventListener('pointercancel', releaseSurgeTouch);
+
+      // UI buttons
+      beginBtn.addEventListener('click', startRun);
+      restartBtn.addEventListener('click', startRun);
+      quietRestartBtn.addEventListener('click', startRun);
+      audioBtn.addEventListener('click', () => {
+        const on = AudioSys.toggle();
+        audioBtn.textContent = on ? 'Sound: On' : 'Sound: Off';
+        audioBtn.classList.toggle('active', on);
+      });
+      cursorBtn.addEventListener('click', () => {
+        mouseFollow = !mouseFollow;
+        cursorBtn.textContent = mouseFollow ? 'Cursor: On' : 'Cursor: Off';
+        cursorBtn.classList.toggle('active', mouseFollow);
+      });
+
+      // Read-only state hook
+      window.__DREAMFLIGHT__ = {
+        get state() { return state; },
+        get light() { return Number(light.toFixed(2)); },
+        get hits() { return hits; },
+        get runTime() { return Number(runTime.toFixed(2)); },
+        get yieldPct() { return Number(getToleranceYieldPct(hits).toFixed(1)); },
+        get drainRate() { return Number(getBaseDrainRate(hits).toFixed(2)); },
+        get nodesLit() { return NODE_THRESHOLDS.filter(t => light >= t).length; }
+      };
+
+      function updateChain(chain, anchorX, anchorY, segLen, litNorm, heavyDroop, dt, phaseOff) {
+        chain[0].x = anchorX;
+        chain[0].y = anchorY;
+        for (let i = 1; i < chain.length; i++) {
+          const prev = chain[i - 1];
+          const cur = chain[i];
+          const flutter = Math.sin(timeElapsed * lerp(3.2, 11.2, litNorm) - i * 0.5 + phaseOff) *
+            lerp(0.18, 1.5, litNorm) * (i * 0.14);
+          const droop = lerp(heavyDroop, 0.08, litNorm) * (i * 0.19);
+          cur.y += (flutter + droop) * dt * 26;
+          const dx = cur.x - prev.x;
+          const dy = cur.y - prev.y;
+          const d = Math.hypot(dx, dy) || 1;
+          const len = segLen * lerp(0.95, 1.0, litNorm);
+          cur.x = prev.x + (dx / d) * len;
+          cur.y = prev.y + (dy / d) * len;
+        }
+      }
+
+      // Main Update Loop
+      function update(dt) {
+        timeElapsed += dt;
+        shakeMag = Math.max(0, shakeMag - dt * 26);
+        flashAlpha = Math.max(0, flashAlpha - dt * 1.45);
+        rushTimer = Math.max(0, rushTimer - dt);
+
+        if (state === 'title') {
+          const targetY = Math.sin(timeElapsed * 0.95) * 120 - 40;
+          player.vx = lerp(player.vx, 250, dt * 2);
+          player.vy = lerp(player.vy, (targetY - player.y) * 1.8, dt * 2);
+          player.x += player.vx * dt;
+          player.y += player.vy * dt;
+          player.angle = Math.atan2(player.vy, player.vx);
+          player.facing = 1;
+          cam.x = lerp(cam.x, player.x + 120, dt * 4);
+          cam.y = lerp(cam.y, player.y - 10, dt * 4);
+          cam.zoom = lerp(cam.zoom, viewScale, dt * 4);
+          updateChain(player.ribbonL, player.x - 4, player.y - 6, 7.6, 1, 3, dt, 0);
+          updateChain(player.ribbonR, player.x - 4, player.y + 6, 7.6, 1, 3, dt, 2.2);
+          updateChain(player.scarf, player.x - 2, player.y, 8.6, 1, 3.2, dt, 1.1);
+          if (Math.random() < 0.65) {
+            particles.push({
+              x: player.x - 10 + (Math.random() - 0.5) * 14,
+              y: player.y + (Math.random() - 0.5) * 14,
+              vx: -40 + (Math.random() - 0.5) * 35,
+              vy: (Math.random() - 0.5) * 35,
+              life: 0.65,
+              maxLife: 0.65,
+              color: Math.random() < 0.5 ? '#8af5ff' : '#ffd87a',
+              size: 3,
+              kind: 'star'
+            });
+          }
+          updateParticlesAndPopups(dt);
+          return;
+        }
+
+        if (state === 'playing') {
+          runTime += dt;
+          if (hintTimer > 0) {
+            hintTimer -= dt;
+            if (hintTimer <= 0) hintBar.style.opacity = '0.28';
+          }
+
+          const drainRate = getBaseDrainRate(hits);
+          light -= drainRate * dt;
+
+          const nodesLitNow = NODE_THRESHOLDS.filter(t => light >= t).length;
+          if (nodesLitNow < prevNodesLit) {
+            AudioSys.playNodeOut();
+            prevNodesLit = nodesLitNow;
+          } else if (nodesLitNow > prevNodesLit) {
+            prevNodesLit = nodesLitNow;
+          }
+
+          const litNorm = clamp(light / 100, 0, 1);
+
+          // Combined Steering Vector (Keyboard + Virtual Thumbstick + Desktop Mouse)
+          let ax = 0, ay = 0;
+          if (keys.has('ArrowRight') || keys.has('KeyD')) ax += 1;
+          if (keys.has('ArrowLeft') || keys.has('KeyA')) ax -= 1;
+          if (keys.has('ArrowUp') || keys.has('KeyW')) ay -= 1;
+          if (keys.has('ArrowDown') || keys.has('KeyS')) ay += 1;
+
+          // Virtual thumbstick overrides when active
+          if (ax === 0 && ay === 0 && steerTouchId !== null) {
+            ax = joyVecX;
+            ay = joyVecY;
+          }
+
+          // Desktop mouse steering (only when mouse is active)
+          if (ax === 0 && ay === 0 && mouseActive && (mouseFollow || mouseDown)) {
+            const pScreenX = W / 2 + shortestDX(cam.x, player.x) * cam.zoom;
+            const pScreenY = H / 2 + (player.y - cam.y) * cam.zoom;
+            const dx = mouseX - pScreenX;
+            const dy = mouseY - pScreenY;
+            const dist = Math.hypot(dx, dy);
+            if (dist > 22) {
+              const s = clamp((dist - 22) / 140, 0.28, 1);
+              ax = (dx / dist) * s;
+              ay = (dy / dist) * s;
+            }
+          }
+
+          const wantSurge =
+            keys.has('Space') ||
+            keys.has('ShiftLeft') ||
+            keys.has('ShiftRight') ||
+            mouseDown ||
+            touchSurge;
+
+          if (wantSurge && light > 2) {
+            if (!player.surging) AudioSys.playSurge();
+            player.surging = true;
+            light -= (4.8 + hits * 0.25) * dt;
+            player.spinPhase += dt * lerp(14, 24, litNorm);
+          } else {
+            player.surging = false;
+          }
+
+          if (light <= 0) {
+            enterFalling();
+            return;
+          }
+
+          const inputLen = Math.hypot(ax, ay);
+          if (inputLen > 1) { ax /= inputLen; ay /= inputLen; }
+
+          const rushMult = rushTimer > 0 ? 1.28 : 1.0;
+          const surgeMult = player.surging ? 1.48 : 1.0;
+          const maxSpeed = lerp(185, 455, litNorm) * rushMult * surgeMult;
+          const accel = lerp(360, 1220, litNorm) * rushMult * surgeMult;
+
+          if (inputLen > 0.05) {
+            player.vx += ax * accel * dt;
+            player.vy += ay * accel * dt;
+          } else {
+            const dragPow = lerp(0.05, 0.34, litNorm);
+            player.vx *= Math.pow(dragPow, dt);
+            player.vy *= Math.pow(dragPow, dt);
+            if (litNorm > 0.55) {
+              player.vy += Math.sin(timeElapsed * 3.1) * 26 * litNorm * dt;
+            }
+          }
+
+          if (player.surging && inputLen <= 0.05) {
+            player.vx += Math.cos(player.angle) * accel * 0.85 * dt;
+            player.vy += Math.sin(player.angle) * accel * 0.85 * dt;
+          }
+
+          const inv = 1 - litNorm;
+          const gravityPull = inv * inv * 420 + inv * 85;
+          player.vy += gravityPull * dt;
+
+          const spd = Math.hypot(player.vx, player.vy);
+          if (spd > maxSpeed) {
+            player.vx = (player.vx / spd) * maxSpeed;
+            player.vy = (player.vy / spd) * maxSpeed;
+          }
+
+          player.x += player.vx * dt;
+          player.y += player.vy * dt;
+
+          if (player.y < SKY_TOP + 55) {
+            player.y = SKY_TOP + 55;
+            if (player.vy < 0) player.vy *= -0.35;
+          }
+          if (player.y > GROUND_Y - 14) {
+            player.y = GROUND_Y - 14;
+            if (player.vy > 0) player.vy *= -0.25;
+            if (litNorm < 0.25) light -= 2.5 * dt;
+          }
+
+          if (spd > 24) {
+            const targetAngle = Math.atan2(player.vy, player.vx);
+            let da = targetAngle - player.angle;
+            while (da > Math.PI) da -= Math.PI * 2;
+            while (da < -Math.PI) da += Math.PI * 2;
+            player.angle += da * clamp(dt * lerp(3.8, 12.5, litNorm), 0, 1);
+            if (Math.abs(player.vx) > 20) player.facing = player.vx >= 0 ? 1 : -1;
+            player.bank = lerp(player.bank, clamp(da * 1.3, -0.7, 0.7), clamp(dt * 9, 0, 1));
+          }
+
+          updateChain(player.ribbonL, player.x - Math.cos(player.angle) * 6, player.y - Math.sin(player.angle) * 6 - 5, 7.6, litNorm, 4.6, dt, 0);
+          updateChain(player.ribbonR, player.x - Math.cos(player.angle) * 6, player.y - Math.sin(player.angle) * 6 + 5, 7.6, litNorm, 4.9, dt, 2.2);
+          updateChain(player.scarf, player.x - Math.cos(player.angle) * 2, player.y - Math.sin(player.angle) * 2, 8.5, litNorm, 5.1, dt, 1.1);
+
+          player.trail.push({ x: player.x, y: player.y, age: 0, lit: litNorm });
+          if (player.trail.length > 42) player.trail.shift();
+          for (let i = player.trail.length - 1; i >= 0; i--) {
+            player.trail[i].age += dt;
+            if (player.trail[i].age > lerp(0.55, 1.4, litNorm)) player.trail.splice(i, 1);
+          }
+
+          if (Math.random() < litNorm * (player.surging ? 1.0 : 0.65)) {
+            particles.push({
+              x: wrapX(player.x - Math.cos(player.angle) * 14 + (Math.random() - 0.5) * 14),
+              y: player.y - Math.sin(player.angle) * 14 + (Math.random() - 0.5) * 14,
+              vx: -player.vx * 0.12 + (Math.random() - 0.5) * 45,
+              vy: -player.vy * 0.12 + (Math.random() - 0.5) * 45,
+              life: 0.45 + Math.random() * 0.35,
+              maxLife: 0.8,
+              color: rushTimer > 0 ? '#ffe680' : (Math.random() < 0.5 ? '#8ff5ff' : '#e6a8ff'),
+              size: 2.8 + litNorm * 1.8,
+              kind: 'star'
+            });
+          }
+
+          const desiredZoom = viewScale * lerp(1.12, 0.94, litNorm) - (player.surging ? 0.04 * viewScale : 0);
+          cam.x = lerp(cam.x, player.x + player.vx * lerp(0.14, 0.28, litNorm), clamp(dt * 6.5, 0, 1));
+          cam.y = lerp(cam.y, clamp(player.y + player.vy * 0.15, SKY_TOP + H * 0.35, GROUND_Y - H * 0.24), clamp(dt * 5.5, 0, 1));
+          cam.zoom = lerp(cam.zoom, desiredZoom, clamp(dt * 3.8, 0, 1));
+
+          const pWrapX = wrapX(player.x);
+
+          const tol = clamp(hits / 22, 0, 1);
+          for (const r of rings) {
+            if (r.cooldown > 0) r.cooldown -= dt;
+            if (r.flash > 0) r.flash = Math.max(0, r.flash - dt * 2.4);
+            if (r.cooldown <= 0) {
+              const sc = lerp(1, 0.58, tol);
+              const dx = shortestDX(pWrapX, r.x);
+              const dy = player.y - r.y;
+              if (Math.abs(dx) < r.baseRx * sc + 16 && Math.abs(dy) < r.baseRy * sc + 8) {
+                r.cooldown = 1.05;
+                r.flash = 1;
+                const boostDir = player.vx >= 0 ? 1 : -1;
+                player.vx += boostDir * lerp(155, 65, tol);
+                AudioSys.playRing();
+                spawnBurst(r.x, r.y, litNorm > 0.4 ? '#9efaff' : '#9c9ca8', 12, 180, 3.6, 0.55);
+              }
+            }
+          }
+
+          for (const o of orbs) {
+            if (o.collected) continue;
+            o.phase += dt * 3.2;
+            o.y = o.baseY + Math.sin(o.phase) * 9;
+            const dx = shortestDX(pWrapX, o.x);
+            const dy = player.y - o.y;
+            const dist = Math.hypot(dx, dy);
+
+            if (dist < o.r + 24) {
+              o.collected = true;
+              const restore = getHitRestore(hits);
+              hits++;
+              light = clamp(light + restore, 0, 100);
+              rushTimer = lerp(0.85, 0.25, clamp(hits / 20, 0, 1));
+              const burstDir = Math.abs(player.vx) > 20 ? (player.vx >= 0 ? 1 : -1) : player.facing;
+              player.vx += burstDir * lerp(165, 55, clamp(hits / 20, 0, 1));
+
+              flashAlpha = Math.max(flashAlpha, lerp(0.32, 0.1, clamp(hits / 20, 0, 1)));
+              flashColor = '#ffe482';
+              shakeMag = Math.max(shakeMag, lerp(6, 2.5, clamp(hits / 20, 0, 1)));
+
+              AudioSys.playOrbHit(hits, restore);
+              spawnBurst(o.x, o.y, '#ffe470', 18, lerp(250, 120, clamp(hits / 20, 0, 1)), 4.6, 0.68);
+              addPopup(o.x, o.y - 20, `+${Math.round(restore)}%`, '#ffe68c', lerp(1.25, 0.92, clamp(hits / 20, 0, 1)));
+            }
+          }
+
+          maintainDynamicOrbs();
+          updateParticlesAndPopups(dt);
+          updateHUD();
+          return;
+        }
+
+        if (state === 'falling') {
+          player.vy += 880 * dt;
+          player.vx *= Math.pow(0.28, dt);
+          player.x += player.vx * dt;
+          player.y += player.vy * dt;
+          player.angle = lerp(player.angle, Math.PI * 0.48 * player.facing, dt * 4.5);
+
+          updateChain(player.ribbonL, player.x, player.y - 4, 7.6, 0, 6.2, dt, 0);
+          updateChain(player.ribbonR, player.x, player.y + 4, 7.6, 0, 6.6, dt, 2.2);
+          updateChain(player.scarf, player.x, player.y, 8.4, 0, 6.8, dt, 1.1);
+
+          cam.x = lerp(cam.x, player.x, dt * 5);
+          cam.y = lerp(cam.y, Math.min(player.y + 20, GROUND_Y - H * 0.25), dt * 5);
+          cam.zoom = lerp(cam.zoom, viewScale * 1.18, dt * 2.5);
+
+          if (player.y >= GROUND_Y) {
+            enterCrashed();
+          }
+          updateParticlesAndPopups(dt);
+          return;
+        }
+
+        if (state === 'crashed') {
+          crashTimer += dt;
+          let move = 0;
+          if (keys.has('ArrowRight') || keys.has('KeyD')) move += 1;
+          if (keys.has('ArrowLeft') || keys.has('KeyA')) move -= 1;
+          if (move === 0 && steerTouchId !== null && Math.abs(joyVecX) > 0.15) {
+            move = joyVecX;
+          }
+
+          const trudgeSpeed = 48;
+          if (Math.abs(move) > 0.05) {
+            player.facing = move > 0 ? 1 : -1;
+            player.vx = lerp(player.vx, clamp(move, -1, 1) * trudgeSpeed, dt * 4);
+            player.walkPhase += dt * 4.2;
+            stepSoundTimer -= dt;
+            if (stepSoundTimer <= 0) {
+              stepSoundTimer = 0.68;
+              AudioSys.playFootstep();
+              particles.push({
+                x: player.x - player.facing * 4,
+                y: GROUND_Y - 2,
+                vx: -player.facing * 12,
+                vy: -14 - Math.random() * 14,
+                life: 0.45,
+                maxLife: 0.45,
+                color: '#5a5a64',
+                size: 2.8,
+                kind: 'orb'
+              });
+            }
+          } else {
+            player.vx *= Math.pow(0.04, dt);
+          }
+
+          player.x += player.vx * dt;
+          player.y = GROUND_Y;
+
+          const limpAnchorY = GROUND_Y - 30;
+          updateChain(player.ribbonL, player.x - player.facing * 4, limpAnchorY, 7, 0, 10, dt, 0);
+          updateChain(player.ribbonR, player.x - player.facing * 2, limpAnchorY, 7, 0, 10.5, dt, 2);
+          updateChain(player.scarf, player.x - player.facing * 5, limpAnchorY - 2, 7.8, 0, 11, dt, 1);
+
+          for (const chain of [player.ribbonL, player.ribbonR, player.scarf]) {
+            for (const p of chain) {
+              if (p.y > GROUND_Y - 1) p.y = GROUND_Y - 1;
+            }
+          }
+
+          cam.x = lerp(cam.x, player.x, dt * 3.5);
+          cam.y = lerp(cam.y, GROUND_Y - 68, dt * 3);
+          cam.zoom = lerp(cam.zoom, Math.max(0.95, viewScale * 1.32), dt * 2);
+
+          if (crashTimer >= 4.2 && !quietShown) {
+            showQuietEnd();
+          }
+
+          updateParticlesAndPopups(dt);
+        }
+      }
+
+      function updateParticlesAndPopups(dt) {
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.life -= dt;
+          if (p.life <= 0) { particles.splice(i, 1); continue; }
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.vx *= Math.pow(0.22, dt);
+          p.vy *= Math.pow(0.22, dt);
+        }
+        for (let i = popups.length - 1; i >= 0; i--) {
+          const p = popups[i];
+          p.life -= dt;
+          if (p.life <= 0) { popups.splice(i, 1); continue; }
+          p.y += p.vy * dt;
+          p.vy *= Math.pow(0.32, dt);
+        }
+      }
+
+      function updateHUD() {
+        orbsVal.textContent = String(hits);
+        timeVal.textContent = formatTime(runTime);
+        const pct = clamp(light, 0, 100);
+        lightFill.style.width = `${pct}%`;
+
+        if (pct > 55) {
+          lightFill.style.background = 'linear-gradient(90deg, #ff88b8, #ffe07c, #7cf5ff)';
+        } else if (pct > 25) {
+          lightFill.style.background = 'linear-gradient(90deg, #9a6c82, #e0b458, #9ec8d8)';
+        } else {
+          lightFill.style.background = 'linear-gradient(90deg, #5a4e52, #8c7c68)';
+        }
+
+        lightLabel.textContent = `Light ${Math.round(pct)}%`;
+        toleranceLabel.textContent = `Yield ${Math.round(getToleranceYieldPct(hits))}%`;
+      }
+
+      // Render Helpers
+      function drawStarShape(x, y, spikes, outerR, innerR, rot = 0) {
+        ctx.beginPath();
+        for (let i = 0; i < spikes * 2; i++) {
+          const r = i % 2 === 0 ? outerR : innerR;
+          const a = (i * Math.PI) / spikes + rot;
+          const px = x + Math.cos(a) * r;
+          const py = y + Math.sin(a) * r;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+      }
+
+      function worldToScreen(wx, wy) {
+        const dx = shortestDX(cam.x, wx);
+        return {
+          x: W / 2 + dx * cam.zoom,
+          y: H / 2 + (wy - cam.y) * cam.zoom
+        };
+      }
+
+      function drawBackground(litNorm) {
+        const darkMix = 1 - litNorm;
+        const skyTop = mixRGB([14, 10, 44], [5, 5, 7], darkMix);
+        const skyMid = mixRGB([40, 22, 92], [11, 11, 14], darkMix);
+        const skyLow = mixRGB([108, 44, 126], [16, 16, 19], darkMix);
+        const waterBot = mixRGB([12, 8, 32], [3, 3, 4], darkMix);
+
+        const grad = ctx.createLinearGradient(0, 0, 0, H);
+        grad.addColorStop(0, skyTop);
+        grad.addColorStop(0.55, skyMid);
+        grad.addColorStop(0.84, skyLow);
+        grad.addColorStop(1, waterBot);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, W, H);
+
+        // Soft feathered aurora ribbons
+        if (litNorm > 0.08) {
+          ctx.save();
+          ctx.globalAlpha = litNorm * 0.9;
+          for (let band = 0; band < 2; band++) {
+            const baseH = H * (0.20 + band * 0.12);
+            const bandH = 128;
+            ctx.beginPath();
+            ctx.moveTo(0, baseH);
+            for (let sx = 0; sx <= W + 60; sx += 60) {
+              const wx = sx + cam.x * (0.04 + band * 0.02);
+              const yy = baseH + Math.sin(wx * 0.003 + timeElapsed * (0.45 + band * 0.15)) * 38 +
+                Math.cos(wx * 0.007 - timeElapsed * 0.28) * 16;
+              ctx.lineTo(sx, yy);
+            }
+            ctx.lineTo(W, baseH + bandH);
+            ctx.lineTo(0, baseH + bandH);
+            ctx.closePath();
+            const ag = ctx.createLinearGradient(0, baseH - 20, 0, baseH + bandH);
+            if (band === 0) {
+              ag.addColorStop(0, mixRGBA([102, 232, 255], [90, 90, 95], darkMix, 0));
+              ag.addColorStop(0.45, mixRGBA([102, 232, 255], [90, 90, 95], darkMix, 0.2));
+              ag.addColorStop(1, mixRGBA([102, 232, 255], [90, 90, 95], darkMix, 0));
+            } else {
+              ag.addColorStop(0, mixRGBA([255, 132, 224], [80, 80, 84], darkMix, 0));
+              ag.addColorStop(0.45, mixRGBA([255, 132, 224], [80, 80, 84], darkMix, 0.18));
+              ag.addColorStop(1, mixRGBA([255, 132, 224], [80, 80, 84], darkMix, 0));
+            }
+            ctx.fillStyle = ag;
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
+        // Stars
+        for (const s of bgStars) {
+          let sx = (s.x - cam.x * s.parallax) % W;
+          if (sx < 0) sx += W;
+          const sy = s.y + H * 0.22 - cam.y * 0.04;
+          if (sy < -10 || sy > H * 0.85) continue;
+          const tw = 0.45 + 0.55 * Math.sin(timeElapsed * s.speed + s.twinkle);
+          ctx.fillStyle = `rgba(248, 246, 255, ${tw * litNorm * 0.9})`;
+          ctx.beginPath();
+          ctx.arc(sx, sy, s.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Dream Moon
+        const moonX = W * 0.72 - ((cam.x * 0.015) % 80);
+        const moonY = H * 0.26 - cam.y * 0.025;
+        const moonR = Math.round(56 * clamp(viewScale * 1.05, 0.65, 1));
+        if (litNorm > 0.05) {
+          const halo = ctx.createRadialGradient(moonX, moonY, moonR * 0.55, moonX, moonY, moonR * 3.8);
+          halo.addColorStop(0, mixRGBA([255, 232, 180], [90, 90, 96], darkMix, 0.26 * litNorm));
+          halo.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = halo;
+          ctx.beginPath(); ctx.arc(moonX, moonY, moonR * 3.8, 0, Math.PI * 2); ctx.fill();
+
+          ctx.save();
+          ctx.translate(moonX, moonY);
+          ctx.rotate(-0.22);
+          ctx.strokeStyle = `rgba(240, 236, 255, ${0.22 * litNorm})`;
+          ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.ellipse(0, 0, moonR * 2.25, moonR * 0.46, 0, 0, Math.PI * 2); ctx.stroke();
+          ctx.restore();
+
+          ctx.fillStyle = mixRGB([255, 246, 214], [95, 95, 102], darkMix);
+          ctx.globalAlpha = clamp(litNorm * 1.1, 0, 1);
+          ctx.beginPath(); ctx.arc(moonX, moonY, moonR, 0, Math.PI * 2); ctx.fill();
+          ctx.globalAlpha = 1;
+        }
+
+        const groundScreenY = H / 2 + (GROUND_Y - cam.y) * cam.zoom;
+
+        drawHillLayer(groundScreenY, 0.12, 130 * viewScale, 0.0024, mixRGB([44, 24, 86], [14, 14, 16], darkMix), 0.6);
+        drawHillLayer(groundScreenY, 0.24, 92 * viewScale, 0.0035, mixRGB([30, 18, 62], [11, 11, 13], darkMix), 2.2);
+        drawHillLayer(groundScreenY, 0.38, 52 * viewScale, 0.0048, mixRGB([20, 14, 46], [8, 8, 10], darkMix), 4.1);
+
+        for (const a of bgArches) {
+          const dx = shortestDX(cam.x * 0.62, a.x * 0.62);
+          const sx = W / 2 + dx * cam.zoom;
+          if (sx < -220 || sx > W + 220) continue;
+          const sy = H / 2 + (a.y + Math.sin(timeElapsed * 0.8 + a.x) * 14 - cam.y * 0.62) * cam.zoom;
+          const sc = a.scale * cam.zoom;
+          ctx.save();
+          ctx.translate(sx, sy);
+          ctx.scale(sc, sc);
+          ctx.globalAlpha = lerp(0.18, 0.72, litNorm);
+          if (a.kind === 0) {
+            ctx.strokeStyle = mixRGB([198, 195, 255], [40, 40, 46], darkMix);
+            ctx.lineWidth = 10;
+            ctx.beginPath(); ctx.arc(0, 0, 56, Math.PI, 0); ctx.stroke();
+          } else if (a.kind === 1) {
+            ctx.fillStyle = mixRGB([36, 24, 72], [16, 16, 20], darkMix);
+            ctx.beginPath();
+            ctx.moveTo(-48, 0); ctx.lineTo(48, 0); ctx.lineTo(12, 46); ctx.lineTo(-10, 54);
+            ctx.closePath(); ctx.fill();
+            ctx.fillStyle = mixRGB([255, 224, 150], [58, 58, 62], darkMix);
+            ctx.beginPath();
+            ctx.moveTo(-6, 0); ctx.lineTo(0, -64); ctx.lineTo(6, 0);
+            ctx.closePath(); ctx.fill();
+          } else {
+            ctx.strokeStyle = mixRGB([255, 212, 138], [52, 52, 56], darkMix);
+            ctx.lineWidth = 2.5;
+            ctx.beginPath(); ctx.arc(0, 0, 38, 0, Math.PI * 2); ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        if (groundScreenY < H) {
+          const gGrad = ctx.createLinearGradient(0, groundScreenY, 0, H);
+          gGrad.addColorStop(0, mixRGB([40, 26, 86], [16, 16, 18], darkMix));
+          gGrad.addColorStop(1, mixRGB([12, 8, 30], [4, 4, 5], darkMix));
+          ctx.fillStyle = gGrad;
+          ctx.fillRect(0, groundScreenY, W, H - groundScreenY + 14);
+
+          ctx.strokeStyle = mixRGBA([182, 232, 255], [75, 75, 82], darkMix, lerp(0.28, 0.55, litNorm));
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(0, groundScreenY); ctx.lineTo(W, groundScreenY); ctx.stroke();
+
+          if (litNorm > 0.15) {
+            ctx.fillStyle = `rgba(255, 240, 200, ${0.2 * litNorm})`;
+            for (let i = 0; i < 12; i++) {
+              const ly = groundScreenY + 10 + i * i * 1.2;
+              if (ly > H) break;
+              const lw = Math.max(24, 140 - i * 8) + Math.sin(timeElapsed * 2.2 + i) * 18;
+              ctx.fillRect(moonX - lw / 2, ly, lw, 2);
+            }
+          }
+        }
+      }
+
+      function drawHillLayer(groundScreenY, parallax, amp, freq, color, phase) {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(0, H);
+        for (let sx = 0; sx <= W + 40; sx += 40) {
+          const wx = sx + cam.x * parallax;
+          const h = Math.sin(wx * freq + phase) * amp * 0.65 +
+            Math.cos(wx * freq * 2.1 - phase) * amp * 0.35 + amp * 0.72;
+          ctx.lineTo(sx, groundScreenY - h);
+        }
+        ctx.lineTo(W, H);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      function drawRings(half, litNorm) {
+        const tol = clamp(hits / 22, 0, 1);
+        const darkMix = 1 - litNorm;
+        for (const r of rings) {
+          const s = worldToScreen(r.x, r.y);
+          if (s.x < -140 || s.x > W + 140) continue;
+
+          const sc = lerp(1, 0.58, tol) * (1 + r.flash * 0.25);
+          ctx.save();
+          ctx.translate(s.x, s.y);
+          ctx.scale(cam.zoom * sc, cam.zoom * sc);
+          ctx.rotate(r.tilt);
+
+          const startA = half === 'back' ? Math.PI * 0.5 : -Math.PI * 0.5;
+          const endA = half === 'back' ? Math.PI * 1.5 : Math.PI * 0.5;
+          ctx.strokeStyle = mixRGB([142, 240, 255], [76, 76, 82], darkMix);
+          ctx.lineWidth = 5.5;
+          ctx.lineCap = 'round';
+          ctx.globalAlpha = lerp(0.32, 0.92, litNorm);
+          ctx.beginPath();
+          ctx.ellipse(0, 0, r.baseRx, r.baseRy, 0, startA, endA);
+          ctx.stroke();
+
+          ctx.restore();
+        }
+      }
+
+      function drawOrbs(pierceDark = false) {
+        for (const o of orbs) {
+          if (o.collected) continue;
+          const s = worldToScreen(o.x, o.y);
+          if (s.x < -90 || s.x > W + 90) continue;
+
+          ctx.save();
+          ctx.translate(s.x, s.y);
+          ctx.scale(cam.zoom, cam.zoom);
+
+          const pulse = 1 + Math.sin(o.phase * 1.9) * 0.14;
+          const haloR = (pierceDark ? o.r * 2.2 : o.r * 2.8) * pulse;
+          const g = ctx.createRadialGradient(0, 0, 2, 0, 0, haloR);
+          g.addColorStop(0, pierceDark ? 'rgba(255, 224, 110, 0.6)' : 'rgba(255, 236, 128, 0.96)');
+          g.addColorStop(0.45, pierceDark ? 'rgba(255, 185, 50, 0.22)' : 'rgba(255, 196, 52, 0.42)');
+          g.addColorStop(1, 'rgba(255, 140, 0, 0)');
+          ctx.fillStyle = g;
+          ctx.beginPath(); ctx.arc(0, 0, haloR, 0, Math.PI * 2); ctx.fill();
+
+          ctx.fillStyle = '#ffe56e';
+          ctx.beginPath(); ctx.arc(0, 0, o.r * 0.72 * pulse, 0, Math.PI * 2); ctx.fill();
+
+          ctx.fillStyle = '#fffdf0';
+          ctx.beginPath(); ctx.arc(-o.r * 0.16, -o.r * 0.16, o.r * 0.25, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      function nodeBrightness(nodeIdx, litPct) {
+        if (state === 'title') return 1;
+        if (state === 'crashed' || state === 'falling') return 0;
+        const threshold = NODE_THRESHOLDS[nodeIdx];
+        if (litPct >= threshold + 9) return 1;
+        if (litPct < threshold) return 0;
+        const t = (litPct - threshold) / 9;
+        const flick = Math.sin(timeElapsed * (24 + nodeIdx * 7) + nodeIdx * 3.1) > (0.25 - t * 0.85) ? 1 : 0.18;
+        return t * flick;
+      }
+
+      function drawChainRibbon(chain, baseW, mainCol, edgeCol, litNorm, drawBell) {
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        for (let i = 1; i < chain.length; i++) {
+          const p0 = worldToScreen(chain[i - 1].x, chain[i - 1].y);
+          const p1 = worldToScreen(chain[i].x, chain[i].y);
+          const taper = 1 - (i / chain.length) * 0.5;
+          const lw = baseW * taper * cam.zoom;
+          ctx.strokeStyle = mainCol;
+          ctx.lineWidth = lw;
+          ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
+
+          if (i % 3 === 1) {
+            ctx.strokeStyle = edgeCol;
+            ctx.lineWidth = lw * 0.34;
+            ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
+          }
+        }
+        if (drawBell) {
+          const tip = worldToScreen(chain[chain.length - 1].x, chain[chain.length - 1].y);
+          ctx.fillStyle = litNorm > 0.15 ? edgeCol : '#55555c';
+          drawStarShape(tip.x, tip.y, 4, 5.5 * cam.zoom, 2.2 * cam.zoom, timeElapsed * lerp(0.6, 2.8, litNorm));
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      function drawLightNode(x, y, radius, brightness, color = '#ffe578') {
+        if (brightness > 0.04) {
+          const g = ctx.createRadialGradient(x, y, 0.5, x, y, radius * 3.4);
+          g.addColorStop(0, `rgba(255, 240, 175, ${brightness * 0.95})`);
+          g.addColorStop(0.45, `rgba(255, 210, 95, ${brightness * 0.42})`);
+          g.addColorStop(1, 'rgba(255, 190, 50, 0)');
+          ctx.fillStyle = g;
+          ctx.beginPath(); ctx.arc(x, y, radius * 3.4, 0, Math.PI * 2); ctx.fill();
+
+          ctx.fillStyle = color;
+          ctx.globalAlpha = clamp(0.25 + brightness * 0.75, 0, 1);
+          ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.fill();
+          ctx.globalAlpha = 1;
+        } else {
+          ctx.fillStyle = '#33333a';
+          ctx.beginPath(); ctx.arc(x, y, radius * 0.9, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+
+      function drawPierrot(litNorm) {
+        const darkMix = 1 - litNorm;
+        const litPct = state === 'title' ? 100 : (state === 'playing' ? light : 0);
+
+        if ((state === 'playing' || state === 'title') && player.trail.length > 1) {
+          ctx.save();
+          ctx.lineCap = 'round';
+          for (let i = 1; i < player.trail.length; i++) {
+            const p0 = worldToScreen(player.trail[i - 1].x, player.trail[i - 1].y);
+            const p1 = worldToScreen(player.trail[i].x, player.trail[i].y);
+            if (Math.abs(p1.x - p0.x) > W * 0.5) continue;
+            const fade = clamp(1 - player.trail[i].age / 1.25, 0, 1) * litNorm;
+            if (fade <= 0.02) continue;
+            ctx.strokeStyle = i % 2 === 0 ? `rgba(130, 240, 255, ${fade * 0.55})` : `rgba(235, 165, 255, ${fade * 0.5})`;
+            ctx.lineWidth = (player.surging ? 6.5 : 4.2) * fade * cam.zoom;
+            ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        const ribMainL = mixRGB([112, 82, 238], [52, 52, 58], darkMix);
+        const ribMainR = mixRGB([210, 74, 178], [46, 46, 52], darkMix);
+        const scarfMain = mixRGB([78, 236, 255], [64, 64, 70], darkMix);
+        const trimCol = mixRGB([255, 232, 152], [92, 92, 98], darkMix);
+
+        drawChainRibbon(player.ribbonL, 8.5, ribMainL, trimCol, litNorm, false);
+        drawChainRibbon(player.ribbonR, 8.5, ribMainR, trimCol, litNorm, false);
+        drawChainRibbon(player.scarf, 11, scarfMain, trimCol, litNorm, true);
+
+        const s = worldToScreen(player.x, player.y);
+        ctx.save();
+        ctx.translate(s.x, s.y);
+        ctx.scale(cam.zoom, cam.zoom);
+
+        if (litNorm > 0.06) {
+          const auraR = (player.surging ? 58 : 42) * lerp(0.65, 1.05, litNorm);
+          const aura = ctx.createRadialGradient(0, 0, 4, 0, 0, auraR);
+          aura.addColorStop(
+            0,
+            rushTimer > 0
+              ? `rgba(255, 224, 96, ${0.72 * litNorm})`
+              : `rgba(140, 225, 255, ${0.5 * litNorm})`
+          );
+          aura.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = aura;
+          ctx.beginPath(); ctx.arc(0, 0, auraR, 0, Math.PI * 2); ctx.fill();
+        }
+
+        if (state === 'crashed') {
+          const walkBob = Math.abs(player.vx) > 4 ? Math.abs(Math.sin(player.walkPhase)) * 3 : 0;
+          const stride = Math.abs(player.vx) > 4 ? Math.sin(player.walkPhase) * 7 : 0;
+          const f = player.facing;
+
+          ctx.translate(0, -walkBob);
+          ctx.scale(f, 1);
+
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+          ctx.beginPath(); ctx.ellipse(0, walkBob, 16, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+
+          ctx.strokeStyle = '#383840';
+          ctx.lineWidth = 4.5;
+          ctx.lineCap = 'round';
+          ctx.beginPath(); ctx.moveTo(-3, -15); ctx.lineTo(-stride, -1); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(3, -15); ctx.lineTo(stride, -1); ctx.stroke();
+
+          ctx.fillStyle = '#4f4f58';
+          ctx.strokeStyle = '#2d2d34';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(-10, -14);
+          ctx.quadraticCurveTo(-8, -32, 2, -36);
+          ctx.quadraticCurveTo(12, -30, 10, -14);
+          ctx.closePath();
+          ctx.fill(); ctx.stroke();
+
+          drawLightNode(3, -29, 2.2, 0);
+          drawLightNode(3.5, -23, 2.2, 0);
+          drawLightNode(3, -17, 2.2, 0);
+
+          ctx.fillStyle = '#7c7c84';
+          ctx.beginPath();
+          ctx.ellipse(2, -35, 11, 4.5, 0.25, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = '#abaab2';
+          ctx.beginPath(); ctx.arc(5, -43, 8.2, 0, Math.PI * 2); ctx.fill();
+
+          ctx.fillStyle = '#42424a';
+          ctx.beginPath();
+          ctx.moveTo(2, -48); ctx.quadraticCurveTo(-10, -48, -14, -34); ctx.quadraticCurveTo(-5, -40, 6, -45);
+          ctx.closePath(); ctx.fill();
+          ctx.beginPath();
+          ctx.moveTo(6, -48); ctx.quadraticCurveTo(16, -46, 17, -33); ctx.quadraticCurveTo(11, -39, 8, -44);
+          ctx.closePath(); ctx.fill();
+          drawLightNode(-14, -34, 2.6, 0);
+          drawLightNode(17, -33, 2.6, 0);
+
+          ctx.strokeStyle = '#33333a';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath(); ctx.moveTo(7, -43); ctx.lineTo(11, -42); ctx.stroke();
+
+          ctx.restore();
+          return;
+        }
+
+        ctx.rotate(player.angle);
+        if (player.surging && state === 'playing') {
+          ctx.save();
+          for (let k = 0; k < 3; k++) {
+            const ph = (player.spinPhase + k * 2.1) % (Math.PI * 2);
+            const ry = 18 + Math.sin(ph) * 5;
+            ctx.strokeStyle = k % 2 === 0 ? 'rgba(136, 244, 255, 0.85)' : 'rgba(255, 226, 128, 0.82)';
+            ctx.lineWidth = 2.6;
+            ctx.beginPath();
+            ctx.ellipse(5 - k * 10, 0, 5.5, ry, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          ctx.restore();
+          ctx.scale(1.14, 0.88);
+        }
+
+        const suitCol = mixRGB([96, 48, 212], [68, 68, 76], darkMix);
+        const suitTrim = mixRGB([148, 242, 255], [96, 96, 102], darkMix);
+        ctx.fillStyle = suitCol;
+        ctx.strokeStyle = suitTrim;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(14, 0);
+        ctx.quadraticCurveTo(0, -13, -24, -7);
+        ctx.lineTo(-15, 0);
+        ctx.lineTo(-24, 7);
+        ctx.quadraticCurveTo(0, 13, 14, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = mixRGB([248, 244, 255], [134, 134, 140], darkMix);
+        ctx.beginPath();
+        ctx.moveTo(10, 0); ctx.lineTo(0, -6.5); ctx.lineTo(-9, 0); ctx.lineTo(0, 6.5);
+        ctx.closePath();
+        ctx.fill();
+
+        drawLightNode(-5, 0, 2.2, nodeBrightness(0, litPct), '#ffe272');
+        drawLightNode(0, 0, 2.4, nodeBrightness(1, litPct), '#8ef5ff');
+        drawLightNode(5, 0, 2.2, nodeBrightness(2, litPct), '#ffe272');
+
+        ctx.fillStyle = mixRGB([236, 250, 255], [130, 130, 136], darkMix);
+        ctx.strokeStyle = mixRGB([116, 224, 255], [76, 76, 82], darkMix);
+        ctx.lineWidth = 1.2;
+        for (let r = -2; r <= 2; r++) {
+          ctx.beginPath();
+          ctx.ellipse(9.5, r * 3.8, 4.2, 3.4, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+        drawLightNode(10, -7.2, 2.1, nodeBrightness(3, litPct), '#9df7ff');
+        drawLightNode(10, 7.2, 2.1, nodeBrightness(4, litPct), '#9df7ff');
+
+        ctx.fillStyle = mixRGB([255, 248, 240], [164, 164, 170], darkMix);
+        ctx.beginPath(); ctx.arc(15.5, 0, 8.2, 0, Math.PI * 2); ctx.fill();
+
+        ctx.fillStyle = mixRGB([108, 62, 208], [62, 62, 68], darkMix);
+        ctx.beginPath();
+        ctx.moveTo(18.5, -5.5); ctx.lineTo(20.2, -2.5); ctx.lineTo(18.5, 0.5); ctx.lineTo(16.8, -2.5);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = mixRGB([255, 255, 255], [118, 118, 122], darkMix);
+        ctx.beginPath(); ctx.arc(18.5, -2.5, 1.3, 0, Math.PI * 2); ctx.fill();
+
+        const droop = darkMix * 7.5;
+        const hornWave = Math.sin(timeElapsed * lerp(3, 8.5, litNorm)) * lerp(0.5, 2.8, litNorm);
+        const capColA = mixRGB([132, 72, 255], [64, 64, 70], darkMix);
+        const capColB = mixRGB([224, 76, 186], [56, 56, 62], darkMix);
+
+        for (let i = 0; i < 2; i++) {
+          const side = i === 0 ? -1 : 1;
+          ctx.fillStyle = i === 0 ? capColA : capColB;
+          const tipX = -13 - droop * 0.55;
+          const tipY = side * (16 - droop * 0.5) + hornWave * side;
+          ctx.beginPath();
+          ctx.moveTo(14, side * 5);
+          ctx.quadraticCurveTo(3, side * (20 - droop * 0.35), tipX, tipY);
+          ctx.quadraticCurveTo(-1, side * 8.5, 10, side * 2.5);
+          ctx.closePath();
+          ctx.fill();
+
+          drawLightNode(tipX, tipY, 3.2, nodeBrightness(5 + i, litPct), '#ffe378');
+        }
+
+        ctx.restore();
+      }
+
+      // Subtle floating virtual thumbstick visual feedback
+      function drawVirtualJoystick() {
+        if (steerTouchId === null || (state !== 'playing' && state !== 'crashed')) return;
+        const alpha = state === 'crashed' ? 0.32 : 0.55;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        // Outer base ring
+        ctx.strokeStyle = 'rgba(180, 232, 255, 0.72)';
+        ctx.fillStyle = 'rgba(16, 14, 34, 0.34)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(joyOriginX, joyOriginY, JOY_MAX_R, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Inner thumb nub
+        const nubX = joyOriginX + joyVecX * (JOY_MAX_R - 14);
+        const nubY = joyOriginY + joyVecY * (JOY_MAX_R - 14);
+        ctx.fillStyle = touchSurge ? 'rgba(255, 224, 124, 0.85)' : 'rgba(160, 238, 255, 0.82)';
+        ctx.beginPath();
+        ctx.arc(nubX, nubY, 18, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawDarknessSpotlight(litNorm) {
+        if (state === 'title') return;
+        const darkness = state === 'crashed'
+          ? 0.94
+          : state === 'falling'
+            ? 0.92
+            : clamp(Math.pow(1 - litNorm, 1.15) * 0.95, 0, 0.95);
+        if (darkness < 0.04) return;
+
+        const ps = worldToScreen(player.x, state === 'crashed' ? GROUND_Y - 30 : player.y);
+        const flick = state === 'crashed'
+          ? 1 + Math.sin(timeElapsed * 5.2) * 0.045
+          : litNorm < 0.28
+            ? 1 + Math.sin(timeElapsed * 12) * 0.04
+            : 1;
+
+        const spotR = (state === 'crashed'
+          ? 135 * Math.max(0.85, viewScale)
+          : state === 'falling'
+            ? 150 * Math.max(0.85, viewScale)
+            : lerp(130 * Math.max(0.85, viewScale), Math.max(W, H) * 0.72, Math.pow(litNorm, 0.78))) * flick;
+
+        lctx.clearRect(0, 0, W, H);
+        lctx.globalCompositeOperation = 'source-over';
+        lctx.fillStyle = `rgba(3, 3, 6, ${darkness})`;
+        lctx.fillRect(0, 0, W, H);
+
+        lctx.globalCompositeOperation = 'destination-out';
+        const punch = lctx.createRadialGradient(ps.x, ps.y, spotR * 0.16, ps.x, ps.y, spotR);
+        punch.addColorStop(0, 'rgba(0,0,0,1)');
+        punch.addColorStop(0.65, 'rgba(0,0,0,0.68)');
+        punch.addColorStop(1, 'rgba(0,0,0,0)');
+        lctx.fillStyle = punch;
+        lctx.beginPath();
+        lctx.arc(ps.x, ps.y, spotR, 0, Math.PI * 2);
+        lctx.fill();
+
+        ctx.save();
+        ctx.drawImage(lightCanvas, 0, 0, W, H);
+        ctx.restore();
+      }
+
+      function drawParticles() {
+        for (const p of particles) {
+          const s = worldToScreen(p.x, p.y);
+          if (s.x < -20 || s.x > W + 20) continue;
+          const t = clamp(p.life / p.maxLife, 0, 1);
+          ctx.save();
+          ctx.globalAlpha = t;
+          ctx.fillStyle = p.color;
+          if (p.kind === 'star') {
+            drawStarShape(s.x, s.y, 4, p.size * 1.5 * t * cam.zoom, p.size * 0.5 * t * cam.zoom, timeElapsed * 5);
+            ctx.fill();
+          } else {
+            ctx.beginPath(); ctx.arc(s.x, s.y, p.size * t * cam.zoom, 0, Math.PI * 2); ctx.fill();
+          }
+          ctx.restore();
+        }
+      }
+
+      function drawPopups() {
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        for (const p of popups) {
+          const s = worldToScreen(p.x, p.y);
+          const t = clamp(p.life / p.maxLife, 0, 1);
+          ctx.globalAlpha = t;
+          ctx.font = `700 ${Math.round(15 * p.scale)}px 'Segoe UI', system-ui, sans-serif`;
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
+          ctx.fillText(p.text, s.x + 1, s.y + 1.5);
+          ctx.fillStyle = p.color;
+          ctx.fillText(p.text, s.x, s.y);
+        }
+        ctx.restore();
+      }
+
+      function render() {
+        const litNorm = state === 'title'
+          ? 1
+          : state === 'playing'
+            ? clamp(light / 100, 0, 1)
+            : 0;
+
+        ctx.save();
+        if (shakeMag > 0.2) {
+          ctx.translate((Math.random() - 0.5) * shakeMag, (Math.random() - 0.5) * shakeMag);
+        }
+
+        drawBackground(litNorm);
+
+        if (state !== 'crashed') {
+          drawRings('back', litNorm);
+          drawOrbs(false);
+        }
+
+        drawParticles();
+        drawPierrot(litNorm);
+
+        if (state !== 'crashed') {
+          drawRings('front', litNorm);
+        }
+
+        drawDarknessSpotlight(litNorm);
+
+        if (state === 'playing' && litNorm < 0.75) {
+          ctx.save();
+          ctx.globalAlpha = clamp((0.75 - litNorm) * 0.85, 0, 0.7);
+          drawOrbs(true);
+          ctx.restore();
+        }
+
+        if (state === 'crashed' || state === 'falling') {
+          drawPierrot(0);
+        }
+
+        drawPopups();
+        drawVirtualJoystick();
+
+        if (flashAlpha > 0.01) {
+          ctx.fillStyle = flashColor;
+          ctx.globalAlpha = flashAlpha;
+          ctx.fillRect(0, 0, W, H);
+        }
+
+        ctx.restore();
+      }
+
+      let lastTime = performance.now();
+      function frame(now) {
+        const dt = Math.min((now - lastTime) / 1000, 0.05);
+        lastTime = now;
+        update(dt);
+        render();
+        requestAnimationFrame(frame);
+      }
+
+      initWorld();
+      resetPlayer();
+      requestAnimationFrame(frame);
+    })();
+  </script>
+</body>
+</html>
